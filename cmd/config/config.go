@@ -13,6 +13,7 @@ type Config struct {
 	OpenBaoToken    string
 	OpenBaoMount    string
 	RedirectURL     string
+	WorkerCount     int
 	QueueSize       int
 	ShutdownTimeout time.Duration
 }
@@ -24,6 +25,7 @@ func Load() (Config, error) {
 		OpenBaoToken:    os.Getenv("OPENBAO_TOKEN"),
 		OpenBaoMount:    envOrDefault("OPENBAO_OAUTH_MOUNT", "oauthapp"),
 		RedirectURL:     envOrDefault("OAUTH_REDIRECT_URL", "http://localhost:8080/callback"),
+		WorkerCount:     envIntOrDefault("WORKER_COUNT", 4),
 		QueueSize:       envIntOrDefault("QUEUE_SIZE", 128),
 		ShutdownTimeout: 10 * time.Second,
 	}
