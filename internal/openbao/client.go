@@ -11,6 +11,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"go.uber.org/zap"
 )
 
 var ErrNotFound = errors.New("openbao resource not found")
@@ -27,6 +29,7 @@ type Config struct {
 }
 
 type Client struct {
+	log        *zap.Logger
 	cfg        Config
 	httpClient *http.Client
 	rng        *rand.Rand
@@ -40,7 +43,7 @@ type ProviderConfig struct {
 	Scopes       []string `json:"scopes,omitempty"`
 }
 
-func NewClient(cfg Config) (*Client, error) {
+func NewClient(log *zap.Logger, cfg Config) (*Client, error) {
 	if cfg.BaseURL == "" {
 		return nil, fmt.Errorf("openbao base URL is required")
 	}
@@ -69,6 +72,7 @@ func NewClient(cfg Config) (*Client, error) {
 	}
 
 	return &Client{
+		log:        log,
 		cfg:        cfg,
 		httpClient: hc,
 		rng:        rand.New(rand.NewSource(time.Now().UnixNano())),
@@ -185,6 +189,12 @@ func (c *Client) doWithRetry(ctx context.Context, method, path string, payload a
 		if attempt > 0 {
 			delay := c.backoffDuration(attempt)
 			timer := time.NewTimer(delay)
+			c.log.Warn("do with retry, openbao_retry",
+				zap.String("method", method),
+				zap.String("path", path),
+				zap.Int("attempt", attempt),
+				zap.Int64("backoff_ms", delay.Milliseconds()),
+			)
 			select {
 			case <-ctx.Done():
 				timer.Stop()
@@ -230,6 +240,11 @@ func (c *Client) doWithRetry(ctx context.Context, method, path string, payload a
 
 		// Do not retry 4xx errors (except 429 rate limits).
 		if resp.StatusCode >= 400 && resp.StatusCode < 500 && resp.StatusCode != http.StatusTooManyRequests {
+			c.log.Error("openbao_request_failed",
+				zap.String("method", method),
+				zap.String("path", path),
+				zap.Int("attempts", attempt+1),
+			)
 			return nil, fmt.Errorf("openbao %s %s failed with status %d", method, path, resp.StatusCode)
 		}
 

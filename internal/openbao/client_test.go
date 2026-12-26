@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"go.uber.org/zap"
 )
 
 func TestReadTokenRetriesTransient503ThenSucceeds(t *testing.T) {
@@ -23,7 +25,9 @@ func TestReadTokenRetriesTransient503ThenSucceeds(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	client, err := NewClient(Config{
+	log := zap.NewNop()
+
+	client, err := NewClient(log, Config{
 		BaseURL:     srv.URL,
 		Token:       "dev-token",
 		Mount:       "oauthapp",
@@ -55,7 +59,8 @@ func TestReadTokenDoesNotRetry404(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	client, err := NewClient(Config{
+	log := zap.NewNop()
+	client, err := NewClient(log, Config{
 		BaseURL:     srv.URL,
 		Token:       "dev-token",
 		MaxRetries:  3,

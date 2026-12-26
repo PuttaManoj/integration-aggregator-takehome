@@ -16,6 +16,7 @@ type Config struct {
 	WorkerCount     int
 	QueueSize       int
 	ShutdownTimeout time.Duration
+	LogLevel        string
 }
 
 func Load() (Config, error) {
@@ -28,6 +29,7 @@ func Load() (Config, error) {
 		WorkerCount:     envIntOrDefault("WORKER_COUNT", 4),
 		QueueSize:       envIntOrDefault("QUEUE_SIZE", 128),
 		ShutdownTimeout: 10 * time.Second,
+		LogLevel:        envOrDefault("LOG_LEVEL", "info"),
 	}
 
 	if cfg.OpenBaoToken == "" {

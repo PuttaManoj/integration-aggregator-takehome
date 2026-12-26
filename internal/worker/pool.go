@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/PuttaManoj/integration-aggregator/internal/store"
+	"go.uber.org/zap"
 )
 
 var ErrQueueFull = errors.New("async worker queue is full")
@@ -23,6 +24,7 @@ type Job struct {
 }
 
 type Pool struct {
+	log        *zap.Logger
 	reader     TokenReader
 	store      *store.Storage
 	jobs       chan Job
@@ -33,7 +35,7 @@ type Pool struct {
 	closed     chan struct{}
 }
 
-func NewPool(workerCount, queueSize int, jobTimeout time.Duration, reader TokenReader, st *store.Storage) (*Pool, error) {
+func NewPool(log *zap.Logger, workerCount, queueSize int, jobTimeout time.Duration, reader TokenReader, st *store.Storage) (*Pool, error) {
 	if workerCount <= 0 {
 		return nil, fmt.Errorf("workerCount must be > 0")
 	}
@@ -51,6 +53,7 @@ func NewPool(workerCount, queueSize int, jobTimeout time.Duration, reader TokenR
 	}
 
 	return &Pool{
+		log:        log,
 		reader:     reader,
 		store:      st,
 		jobs:       make(chan Job, queueSize),
@@ -106,16 +109,29 @@ func (p *Pool) runWorker(ctx context.Context) {
 	defer p.wg.Done()
 
 	for job := range p.jobs {
+		start := time.Now()
 		jobCtx, cancel := context.WithTimeout(ctx, p.jobTimeout)
 		token, err := p.reader.ReadToken(jobCtx, job.Provider, job.UserID)
 		cancel()
+		elapsedMs := time.Since(start).Milliseconds()
 
 		if err != nil {
-			// Never store or log raw secrets/tokens on failure.
+			p.log.Warn("async_token_failed",
+				zap.String("request_id", job.RequestID),
+				zap.String("provider", job.Provider),
+				zap.String("user", job.UserID),
+				zap.Int64("duration_ms", elapsedMs),
+			)
 			p.store.FailRequest(job.RequestID, "failed to retrieve token from openbao")
 			continue
 		}
 
+		p.log.Info("async_token_completed",
+			zap.String("request_id", job.RequestID),
+			zap.String("provider", job.Provider),
+			zap.String("user", job.UserID),
+			zap.Int64("duration_ms", elapsedMs),
+		)
 		p.store.CompleteRequest(job.RequestID, token)
 	}
 }

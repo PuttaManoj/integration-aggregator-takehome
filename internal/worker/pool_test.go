@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/PuttaManoj/integration-aggregator/internal/store"
+	"go.uber.org/zap"
 )
 
 type stubReader struct {
@@ -27,13 +28,14 @@ func (s stubReader) ReadToken(ctx context.Context, provider, userID string) (str
 }
 
 func TestPoolCompletesJob(t *testing.T) {
+	log := zap.NewNop()
 	st := store.NewStorage()
-	req, err := st.CreateRequest("github", "alice")
+	req, err := st.CreateRequest("github", "al	ice")
 	if err != nil {
 		t.Fatalf("CreateRequest failed: %v", err)
 	}
 
-	pool, err := NewPool(2, 8, 2*time.Second, stubReader{token: "gho_test_token"}, st)
+	pool, err := NewPool(log, 2, 8, 2*time.Second, stubReader{token: "gho_test_token"}, st)
 	if err != nil {
 		t.Fatalf("NewPool failed: %v", err)
 	}
@@ -59,12 +61,13 @@ func TestPoolCompletesJob(t *testing.T) {
 
 func TestPoolMarksFailedOnError(t *testing.T) {
 	st := store.NewStorage()
+	log := zap.NewNop()
 	req, err := st.CreateRequest("github", "alice")
 	if err != nil {
 		t.Fatalf("CreateRequest failed: %v", err)
 	}
 
-	pool, err := NewPool(1, 4, 2*time.Second, stubReader{err: errors.New("bao down")}, st)
+	pool, err := NewPool(log, 1, 4, 2*time.Second, stubReader{err: errors.New("bao down")}, st)
 	if err != nil {
 		t.Fatalf("NewPool failed: %v", err)
 	}
@@ -86,7 +89,8 @@ func TestPoolMarksFailedOnError(t *testing.T) {
 
 func TestPoolBackpressureWhenQueueFull(t *testing.T) {
 	st := store.NewStorage()
-	pool, err := NewPool(1, 1, 2*time.Second, stubReader{token: "tok"}, st)
+	log := zap.NewNop()
+	pool, err := NewPool(log, 1, 1, 2*time.Second, stubReader{token: "tok"}, st)
 	if err != nil {
 		t.Fatalf("NewPool failed: %v", err)
 	}
