@@ -12,6 +12,7 @@ import (
 	"github.com/PuttaManoj/integration-aggregator/internal/openbao"
 	"github.com/PuttaManoj/integration-aggregator/internal/store"
 	"github.com/PuttaManoj/integration-aggregator/internal/worker"
+
 	"go.uber.org/zap"
 )
 
@@ -76,12 +77,11 @@ func (h *Handler) handleReadyz(w http.ResponseWriter, r *http.Request) {
 }
 
 type registerProviderRequest struct {
-	Name         string   `json:"name"`
-	ClientID     string   `json:"client_id"`
-	ClientSecret string   `json:"client_secret"`
-	AuthURL      string   `json:"auth_url"`
-	TokenURL     string   `json:"token_url"`
-	Scopes       []string `json:"scopes,omitempty"`
+	Name            string            `json:"name"`
+	Provider        string            `json:"provider"`
+	ClientID        string            `json:"client_id"`
+	ClientSecret    string            `json:"client_secret"`
+	ProviderOptions map[string]string `json:"provider_options,omitempty"`
 }
 
 func (h *Handler) handleRegisterProvider(w http.ResponseWriter, r *http.Request) {
@@ -91,18 +91,26 @@ func (h *Handler) handleRegisterProvider(w http.ResponseWriter, r *http.Request)
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json payload"})
 		return
 	}
-	if req.Name == "" || req.ClientID == "" || req.ClientSecret == "" || req.AuthURL == "" || req.TokenURL == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "name, client_id, client_secret, auth_url, and token_url are required"})
+
+	providerType := strings.TrimSpace(req.Provider)
+
+	if strings.TrimSpace(req.Name) == "" ||
+		strings.TrimSpace(req.ClientID) == "" ||
+		strings.TrimSpace(req.ClientSecret) == "" ||
+		providerType == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{
+			"error": "name, provider, client_id, and client_secret are required",
+		})
 		return
 	}
 
 	err := h.broker.RegisterProvider(r.Context(), req.Name, openbao.ProviderConfig{
-		ClientID:     req.ClientID,
-		ClientSecret: req.ClientSecret,
-		AuthURL:      req.AuthURL,
-		TokenURL:     req.TokenURL,
-		Scopes:       req.Scopes,
+		ClientID:        req.ClientID,
+		ClientSecret:    req.ClientSecret,
+		Provider:        providerType,
+		ProviderOptions: req.ProviderOptions,
 	})
+
 	if err != nil {
 		h.log.Error("handle register provider, failed", zap.String("provider", req.Name), zap.String("err", err.Error()))
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "failed to register provider in openbao"})

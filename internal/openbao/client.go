@@ -36,11 +36,10 @@ type Client struct {
 }
 
 type ProviderConfig struct {
-	ClientID     string   `json:"client_id"`
-	ClientSecret string   `json:"client_secret"`
-	AuthURL      string   `json:"auth_url"`
-	TokenURL     string   `json:"token_url"`
-	Scopes       []string `json:"scopes,omitempty"`
+	ClientID        string            `json:"client_id"`
+	ClientSecret    string            `json:"client_secret"`
+	Provider        string            `json:"provider"`
+	ProviderOptions map[string]string `json:"provider_options,omitempty"`
 }
 
 func NewClient(log *zap.Logger, cfg Config) (*Client, error) {
@@ -81,30 +80,33 @@ func NewClient(log *zap.Logger, cfg Config) (*Client, error) {
 
 // RegisterProvider writes OAuth client credentials to the oauthapp plugin config.
 func (c *Client) RegisterProvider(ctx context.Context, name string, provider ProviderConfig) error {
-	path := fmt.Sprintf("/v1/%s/config/%s", strings.Trim(c.cfg.Mount, "/"), name)
+	path := fmt.Sprintf("/v1/%s/servers/%s", strings.Trim(c.cfg.Mount, "/"), name)
+
 	payload := map[string]any{
 		"client_id":     provider.ClientID,
 		"client_secret": provider.ClientSecret,
-		"auth_url":      provider.AuthURL,
-		"token_url":     provider.TokenURL,
-	}
-	if len(provider.Scopes) > 0 {
-		payload["scopes"] = provider.Scopes
+		"provider":      provider.Provider,
 	}
 
-	_, err := c.doWithRetry(ctx, http.MethodPost, path, payload)
+	if len(provider.ProviderOptions) > 0 {
+		payload["provider_options"] = provider.ProviderOptions
+	}
+
+	_, err := c.doWithRetry(ctx, http.MethodPut, path, payload)
 	return err
 }
 
 // AuthCodeURL asks the oauthapp plugin to construct the provider authorization URL.
 func (c *Client) AuthCodeURL(ctx context.Context, provider, userID, redirectURL, state string) (string, error) {
-	path := fmt.Sprintf("/v1/%s/auth-code-url/%s_%s", strings.Trim(c.cfg.Mount, "/"), provider, userID)
+	path := fmt.Sprintf("/v1/%s/auth-code-url", strings.Trim(c.cfg.Mount, "/"))
+
 	payload := map[string]any{
-		"redirect_uri": redirectURL,
+		"server":       provider,
+		"redirect_url": redirectURL,
 		"state":        state,
 	}
 
-	body, err := c.doWithRetry(ctx, http.MethodPost, path, payload)
+	body, err := c.doWithRetry(ctx, http.MethodPut, path, payload)
 	if err != nil {
 		return "", err
 	}
@@ -115,28 +117,34 @@ func (c *Client) AuthCodeURL(ctx context.Context, provider, userID, redirectURL,
 			URL     string `json:"url"`
 		} `json:"data"`
 	}
+
 	if err := json.Unmarshal(body, &resp); err != nil {
 		return "", fmt.Errorf("decode auth-code-url response: %w", err)
 	}
+
 	if resp.Data.AuthURL != "" {
 		return resp.Data.AuthURL, nil
 	}
+
 	if resp.Data.URL != "" {
 		return resp.Data.URL, nil
 	}
+
 	return "", fmt.Errorf("openbao response missing authorization URL")
 }
 
-// ExchangeCode hands the OAuth callback authorization code and state to the plugin.
+// ExchangeCode hands the OAuth callback authorization code to the plugin.
 func (c *Client) ExchangeCode(ctx context.Context, provider, userID, code, state, redirectURL string) error {
 	path := fmt.Sprintf("/v1/%s/creds/%s_%s", strings.Trim(c.cfg.Mount, "/"), provider, userID)
+
 	payload := map[string]any{
+		"server":       provider,
+		"grant_type":   "authorization_code",
 		"code":         code,
-		"state":        state,
-		"redirect_uri": redirectURL,
+		"redirect_url": redirectURL,
 	}
 
-	_, err := c.doWithRetry(ctx, http.MethodPost, path, payload)
+	_, err := c.doWithRetry(ctx, http.MethodPut, path, payload)
 	return err
 }
 

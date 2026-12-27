@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/PuttaManoj/integration-aggregator/internal/store"
+
 	"go.uber.org/zap"
 )
 
@@ -57,6 +58,7 @@ func NewPool(log *zap.Logger, workerCount, queueSize int, jobTimeout time.Durati
 		reader:     reader,
 		store:      st,
 		jobs:       make(chan Job, queueSize),
+		workers:    workerCount,
 		jobTimeout: jobTimeout,
 		closed:     make(chan struct{}),
 	}, nil
